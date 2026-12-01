@@ -1,0 +1,137 @@
+\documentclass[10pt,conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{microtype}
+
+\begin{document}
+
+\title{Task C3: Image Captioning with a CNN Encoder and an LSTM Decoder}
+\author{\IEEEauthorblockN{Aman Ishfaq \quad|\quad Roll No.\ 70175766 \quad|\quad Section A}
+\IEEEauthorblockA{Department of Intelligent Systems, The University of Lahore --- AI-101 (Fall 2026)\\
+Repository: \url{https://github.com/70175766-coder/AI101-ML-Assignment--70175766-} \quad|\quad Instructor: Dr.\ Muhammad Awais, AI Architect}}
+
+\maketitle
+
+\section{Introduction}
+Automatic image captioning bridges computer vision and natural-language generation, enabling assistive scene descriptions and semantic image retrieval. We built and compared two frozen-CNN encoder--LSTM decoder architectures on Flickr8k---a ResNet-50 ``merge'' LSTM and a ResNet-34 Bahdanau spatial-attention model (Show, Attend and Tell)---and evaluated greedy decoding against beam search ($k=3, 5$). On the 1,091-image test split, beam search ($k=5$) boosted Corpus BLEU-4 from 0.1900 to 0.2193 for ResNet-50 Merge (and 0.1797 to 0.2157 for Spatial Attention) while exposing sharp vocabulary concentration (275--321 distinct words out of 2,556).
+
+\section{Problem Statement}
+Given an RGB image $\mathbf{I}$, the task is supervised sequence-to-sequence generation $f: \mathbf{I} \to (w_1, \dots, w_T)$ over a closed vocabulary $\mathcal{V}$, conditioned on visual features extracted by a frozen convolutional backbone. Evaluation is measured by **Corpus BLEU-1 through BLEU-4** against five human reference captions per test image, alongside distinct generated-word diversity. Key challenges include high visual--linguistic variance across 5 references, long-tail rare objects, and preventing image-level data leakage across multiple captions of the same photograph.
+
+\section{Dataset Used}
+We used the Flickr8k dataset~\cite{flickr8k} (8,091 images $\times$ 5 captions = 40,455 captions). Captions were lowercased with punctuation stripped, wrapped with \texttt{<start>} and \texttt{<end>} tokens, and strictly partitioned **by image ID** (\texttt{random\_state=42}) into 6,000 training, 1,000 validation, and 1,091 test images so all five captions of a photo stayed in the same split. Vocabulary was built exclusively on the 30,000 training captions with frequency threshold $\ge 5$.
+
+\section{Dataset Statistics}
+Table~\ref{tab:c3stats} summarises caption lengths, vocabulary filtering, OOV rate, and split counts; Fig.~\ref{fig:c3eda} shows the caption length distribution and top 15 training tokens (dominated by articles, prepositions, \textit{dog}, \textit{man}, \textit{white}, and \textit{black}).
+
+\begin{table}[t]
+\centering
+\caption{Flickr8k dataset, vocabulary, and split statistics.}
+\label{tab:c3stats}
+\scriptsize
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Images / total captions & 8,091 / 40,455 (5 captions per image) \\
+Caption length (mean / med / 95\% / max) & 10.81 / 10.0 / 18.0 / 36 words \\
+Raw / filtered vocab ($\text{min\_freq}=5$) & 7,429 / 2,556 (incl.\ 4 special tokens) \\
+Test token OOV rate & 3.31\% (1,957 / 59,068 tokens) \\
+Train / val / test (by image) & 6,000 / 1,000 / 1,091 (30k / 5k / 5.45k caps) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../../figures/c3_eda_overview.png}
+\caption{(a) Caption length histogram ($n=40,455$) and (b) top 15 tokens in training captions.}
+\label{fig:c3eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We compared two frozen ImageNet-pretrained encoders paired with LSTM decoders in PyTorch 2.6.0+cu124 on an NVIDIA GeForce MX150 (2~GB VRAM): (1) **Model 1 (ResNet-50 Merge)** projects cached 2048-d pooled features to 256-d, concatenates them at every step with a 256-d LSTM over 256-d word embeddings, and predicts logits via a 512$\to$256$\to$2,556 MLP; (2) **Model 2 (ResNet-34 Spatial Attention)** projects cached $7\times 7 \times 512$ spatial maps to $49\times 256$ and applies gated Bahdanau attention~\cite{xu2015} inside a 256-d \texttt{LSTMCell} step-by-step.
+
+\subsection{Data Split Approach}
+Images were split 6,000 / 1,000 / 1,091 with zero image overlap. Word frequencies and \texttt{<unk>} mapping were computed solely on the 6,000 training images, validation loss governed LR decay and early stopping, and the 1,091 test images were decoded once.
+
+\subsection{Parameter Settings}
+Both models used Adam ($\text{lr}=10^{-3}$, weight decay $10^{-5}$), batch size 128, dropout $0.35$, gradient clipping $5.0$, \texttt{ReduceLROnPlateau} (factor $0.5$, patience $1$), max 18 epochs, and early stopping (patience $3$) on \texttt{CrossEntropyLoss(ignore\_index=PAD)}. Table~\ref{tab:c3train} logs training hardware and runtime.
+
+\begin{table}[t]
+\centering
+\caption{Model training settings and hardware runtime (NVIDIA GeForce MX150).}
+\label{tab:c3train}
+\scriptsize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Model} & \textbf{Dim / Attn} & \textbf{Epochs} & \textbf{Best Val Loss} & \textbf{Time (s)} \\
+\midrule
+M1: ResNet-50 Merge & 256-d / None & 16 (early stop) & 2.6428 & 221.7 \\
+M2: ResNet-34 Attn & 256-d / 128-d & 18 & 2.7110 & 1104.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:c3bleu} reports Corpus BLEU-1..4, distinct generated words, and average caption length across all 1,091 test images for both models and decoding strategies. Fig.~\ref{fig:c3res} shows training/validation loss curves and BLEU comparisons, and Fig.~\ref{fig:c3ex} illustrates three strong and three erroneous test captions.
+
+\begin{table}[t]
+\centering
+\caption{Test-set Corpus BLEU-1..4 and diversity (1,091 test images, 5 refs).}
+\label{tab:c3bleu}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\textbf{Model} & \textbf{Decoding} & \textbf{B-1} & \textbf{B-2} & \textbf{B-3} & \textbf{B-4} & \textbf{Distinct} & \textbf{AvgLen} \\
+\midrule
+M1 (ResNet-50 Merge) & Greedy & .5867 & .4108 & .2796 & .1900 & \textbf{321} & 11.03 \\
+M1 (ResNet-50 Merge) & Beam ($k=3$) & .6217 & .4424 & .3107 & .2187 & 320 & 10.62 \\
+M1 (ResNet-50 Merge) & Beam ($k=5$) & .6265 & \textbf{.4464} & \textbf{.3127} & \textbf{.2193} & 318 & 10.28 \\
+M2 (ResNet-34 Attn) & Greedy & .5818 & .4024 & .2683 & .1797 & 281 & 10.65 \\
+M2 (ResNet-34 Attn) & Beam ($k=3$) & .6129 & .4335 & .3027 & .2109 & 290 & 10.10 \\
+M2 (ResNet-34 Attn) & Beam ($k=5$) & \textbf{.6270} & .4439 & .3108 & .2157 & 275 & 9.76 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../../figures/c3_training_and_bleu.png}
+\caption{(a) Train/validation cross-entropy loss curves and (b) Corpus BLEU-1..4 across decoding methods.}
+\label{fig:c3res}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../../figures/c3_examples.png}
+\caption{Six test examples (Beam $k=3$): top row shows accurate descriptions; bottom row illustrates failure cases.}
+\label{fig:c3ex}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Does Beam Search Improve BLEU and Make Captions Generic?} Yes: Beam search ($k=5$) increased BLEU-4 by +0.0293 on M1 (0.1900 $\to$ 0.2193) and +0.0360 on M2 (0.1797 $\to$ 0.2157) over greedy decoding by avoiding locally suboptimal word commitments. However, it compressed average caption length ($11.03 \to 10.28$ on M1; $10.65 \to 9.76$ on M2) and trimmed vocabulary diversity (321 $\to$ 318; 290 $\to$ 275 from $k=3$ to $k=5$), favouring shorter, safer high-probability phrasing.
+
+\textbf{Safe Repetitive Captions \& Distinct-Word Count:} Across all 1,091 test images, both models used only 275--321 distinct words (10.8--12.6\% of the 2,556-word vocabulary). Because maximum-likelihood cross-entropy averages over 5 varied references, models learn safe high-prior templates (``a black dog running on the beach'') rather than specific rare nouns. ResNet-50's stronger global representations (2048-d vs.\ ResNet-34's 512-d) also slightly outperformed spatial attention within an 18-epoch budget.
+
+\textbf{Common Errors (Counting, Colours, Actions, Gender):} Fig.~\ref{fig:c3ex} highlights four characteristic failure modes in the bottom row: (1) \textit{2932498509} (Ref: ``two boys splashing each other in the ocean''): M1 outputs ``a man in a black swimsuit...'' and M2 ``a boy is jumping into a swimming pool'', showing **counting** (1 vs.\ 2), **age/gender**, and **action** errors; (2) \textit{3491607076} (Ref: ``a man holds a trophy on the stage''): M1 hallucinates a ``red shirt'' and ``performing a trick'' from background race banners; (3) \textit{3520617304} (Ref: ``a military uniformed man performing a takedown maneuver...''): M1 guesses ``a girl in a red shirt is jumping over a hurdle'' (**gender bias**, colour hallucination, and misread action on a rare scene).
+
+\section{Conclusion}
+Frozen CNN features with LSTM decoders produce fluent captions on common Flickr8k scenes (BLEU-4 = 0.2193 with ResNet-50 Merge, Beam $k=5$), while beam search trades lexical diversity for n-gram precision. Replacing scratch LSTMs with pretrained vision-language transformers (e.g., BLIP) would substantially reduce counting and rare-action hallucinations.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini) for assistance with PyTorch encoder--decoder boilerplate, beam-search decoding code, plotting scripts, and formatting this report. I verified all results by executing \texttt{C3\_notebook.ipynb} on the MX150 GPU and checking every loss curve, BLEU score, distinct-word count, and qualitative caption directly against notebook outputs. All experiments and analysis were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{flickr8k} M.~Hodosh, P.~Young, and J.~Hockenmaier, ``Framing image description as a ranking task: Data, models and evaluation metrics,'' \textit{J.\ Artif.\ Intell.\ Res.}, vol.~47, pp.~853--899, 2013.
+\bibitem{xu2015} K.~Xu \textit{et al.}, ``Show, attend and tell: Neural image caption generation with visual attention,'' in \textit{Proc.\ ICML}, 2015, pp.~2048--2057.
+\end{thebibliography}
+
+\end{document}
