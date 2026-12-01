@@ -1,5 +1,7 @@
 # AI Use Disclosure
 
 ## Task A1 — Breast Cancer Diagnosis from Cell-Nucleus Measurements
-
 I used Google Antigravity (Gemini) for assistance with structuring the scikit-learn cross-validation pipelines, generating plotting boilerplate, and formatting the LaTeX two-column IEEE report template. The following parts were generated or substantially assisted by AI: notebook pipeline boilerplate, figure plotting cells, and LaTeX formatting for the Task A1 report. I verified this content by executing the complete Jupyter notebook from top to bottom, inspecting all summary statistics, confusion matrices, cross-validation metrics, threshold-study values, and feature-ablation outputs against the assignment requirements and scikit-learn documentation. All experiments, results, and analysis in this repository and report were produced and checked by me, and I take full responsibility for this work.
+
+## Task B3 — Predicting Star Ratings of E-Commerce Clothing Reviews
+I used Google Antigravity (Gemini) for assistance with structuring the scikit-learn `ColumnTransformer` mixed-modality pipeline, generating EDA/ablation plots, and formatting the two-column IEEE report. The following parts were generated or substantially assisted by AI: preprocessing pipeline boilerplate, model comparison loop, visualization cells, and LaTeX report formatting. I verified this content by executing `B3_notebook.ipynb` end-to-end and verifying every table, confusion matrix, ablation metric, 3-class result, and error example directly against the notebook outputs. All experiments, results, and analysis in this repository and report were produced and checked by me, and I take full responsibility for this work.
