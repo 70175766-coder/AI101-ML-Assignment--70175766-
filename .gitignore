@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Assignment data & large model files
+*/data/*
+!*/data/README.md
+*.pt
+*.h5
+*.pkl
+
